@@ -22,8 +22,9 @@ Each entry: options considered → choice → why. Eval results are added in the
 - **Choice:** Templates, e.g. "Billed 40 kg, receipt shows 32 kg."
 - **Why:** Every number in an explanation comes from the matching code, so the model can't state a wrong figure. Zero cost and latency. The model is still used where judgement is needed (see below).
 
-## 4. No lockfile yet; exact versions pinned
+## 4. Exact versions plus lockfile
 
-- **Why:** The first pushes go through the GitHub API, which makes a 237 KB lockfile impractical. Every dependency is pinned to an exact version in `package.json` instead, so installs are reproducible for direct dependencies. The lockfile gets committed once pushes run through git directly.
+- **Choice:** Every dependency is pinned to an exact version in `package.json`, and `package-lock.json` is committed.
+- **Why:** Reproducible installs on Vercel and locally; a dependency update is always a deliberate commit.
 
 _To be completed as slices land: model choice, rules-vs-LLM split, confidence threshold, duplicate detection._

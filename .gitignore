@@ -44,4 +44,3 @@ next-env.d.ts
 # generated at build time by scripts/seed.ts
 /public/invoices/
 /data/
-package-lock.json
