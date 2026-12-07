@@ -33,4 +33,30 @@ Each entry: options considered → choice → why. Eval results are added in the
 - **Choice:** Split view: list on the left, invoice with the original PDF on the right. `A` approve, `R` reject, `M` reassign, `U` undo, `J`/`K` next/previous. After a decision the view jumps to the next undecided invoice.
 - **Why:** An AP clerk works through a queue; a page load per invoice is wasted time. Shortcuts are ignored while typing or in a dialog, and every one has a visible button. Statuses always carry a text label and a symbol (✓ ✕ →), not colour alone.
 
-_To be completed as slices land: model choice, rules-vs-LLM split, confidence threshold, duplicate detection._
+## 6. Rules vs. model: the match is code
+
+| Step | Who does it | Why |
+|---|---|---|
+| Read the PDF into fields | **Model** (next slice) | Layouts and languages vary; this needs reading, not rules. |
+| Supplier → master data | **Code**: tax ID first, then name tokens | A tax ID is exact. Names use token overlap that folds accents, drops legal suffixes (S.L., Lda.) and treats abbreviations as matches ("Distrib." = "Distribución"). Below 80% the supplier is "not found"; that's where a model fallback is allowed. |
+| PO, goods receipt, price, quantity | **Code** | Arithmetic and lookups. A model adds cost and risk, never accuracy. |
+| Hotel and cost centre check | **Code** | Compare the invoice's hotel and cost centre with the PO's. |
+| Duplicates | **Code** | See 7. |
+| Explanations | **Code templates** | See 3. |
+
+- **Tolerances:** price differences up to 0.5% of the PO price are accepted (rounding on supplier side); quantities must not exceed what the goods receipt shows. Both are constants in `src/lib/match.ts`.
+- **Quantity is checked per invoice, not cumulatively.** A re-sent invoice would otherwise also show as "over-billed"; the duplicate check already explains it, and two flags for one cause make the reason harder to read.
+- **Wrong hotel suppresses the cost-centre check,** for the same reason: the cost centre is wrong because the hotel is.
+- **Tests:** `npm test` runs the match over all 30 seeded invoices against the answer key, and checks that every reason is one sentence with no empty values. Current result: all 8 planted problems found, 0 flags on the 22 clean invoices.
+
+## 7. Duplicate detection across hotels
+
+- **Options:** exact key (supplier + invoice number) · fuzzy only · both.
+- **Choice:** Both, checked against every earlier invoice from the same supplier, **in any hotel**:
+  1. **Exact:** same supplier and same invoice number after normalising (case, spaces, punctuation).
+  2. **Near:** same supplier, totals within 1%, invoice dates within 14 days, and at least 80% of line items identical (item and quantity). This catches a re-issue under a new number.
+- If the earlier one was billed to a different hotel, the flag is "Billed to two hotels"; same hotel, "Possible duplicate".
+- **The later invoice carries the flag;** the earlier one is treated as the original. Invoices are processed in the order they were received.
+- **Why not fuzzy only:** an exact invoice-number match is the strongest evidence there is, and it costs nothing. The near-match rule is deliberately strict (all four conditions) because a false duplicate blocks a legitimate payment.
+
+_To be completed as slices land: model choice and confidence threshold._
