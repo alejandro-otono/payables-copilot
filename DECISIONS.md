@@ -5,7 +5,7 @@ Each entry: options considered → choice → why. Eval results are added in the
 ## 1. Storage: JSON in the repo, decisions in the browser
 
 - **Options:** SQLite file · hosted Postgres (Neon/Supabase) · JSON files + browser storage.
-- **Choice:** Seed data (properties, suppliers, POs, receipts, invoices) is JSON committed to the repo. A user's approve/reject/reassign decisions live in `localStorage`, with a "Reset demo" control.
+- **Choice:** Seed data (properties, suppliers, POs, receipts, invoices) is JSON produced by the seed script (see 2). A user's approve/reject/reassign decisions live in `localStorage`, with a "Reset demo" control.
 - **Why:** Vercel functions have no writable persistent disk, so SQLite would be read-only there anyway. There is no auth, so a shared database would let one visitor's clicks change what the next visitor sees. Per-browser state gives every reviewer a clean inbox. A real product would put decisions in a database with an audit log; the `Decision` type is shaped for that.
 
 ## 2. Synthetic data is generated, not hand-written
