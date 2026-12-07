@@ -27,4 +27,10 @@ Each entry: options considered → choice → why. Eval results are added in the
 - **Choice:** Every dependency is pinned to an exact version in `package.json`, and `package-lock.json` is committed.
 - **Why:** Reproducible installs on Vercel and locally; a dependency update is always a deliberate commit.
 
+## 5. One master–detail screen, keyboard first
+
+- **Options:** separate inbox and detail pages · one split view.
+- **Choice:** Split view: list on the left, invoice with the original PDF on the right. `A` approve, `R` reject, `M` reassign, `U` undo, `J`/`K` next/previous. After a decision the view jumps to the next undecided invoice.
+- **Why:** An AP clerk works through a queue; a page load per invoice is wasted time. Shortcuts are ignored while typing or in a dialog, and every one has a visible button. Statuses always carry a text label and a symbol (✓ ✕ →), not colour alone.
+
 _To be completed as slices land: model choice, rules-vs-LLM split, confidence threshold, duplicate detection._

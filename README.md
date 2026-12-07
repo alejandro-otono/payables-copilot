@@ -4,7 +4,9 @@ AI-assisted supplier-invoice processing for a hotel group with three properties.
 
 > Independent concept by Sascha Herbst. Synthetic data. Not affiliated with any company.
 
-_Work in progress. Pitch, screenshot and live link land with the last slice._
+**Live:** https://payables-copilot.vercel.app
+
+_Work in progress. Pitch and screenshot land with the last slice._
 
 ## Run locally
 
