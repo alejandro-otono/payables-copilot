@@ -1,0 +1,139 @@
+{
+  "inv-01": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-02": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-03": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-04": {
+    "flags": [
+      "quantity_mismatch"
+    ],
+    "planted": "Billed 40 POL-06, received 32."
+  },
+  "inv-05": {
+    "flags": [
+      "price_mismatch"
+    ],
+    "planted": "LAV-01 billed at 1.65, PO price lower."
+  },
+  "inv-06": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-07": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-08": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-09": {
+    "flags": [
+      "missing_po"
+    ],
+    "planted": "No PO reference and no open PO for this supplier."
+  },
+  "inv-10": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-11": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-12": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-13": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-14": {
+    "flags": [
+      "price_mismatch"
+    ],
+    "planted": "BAC-01 billed at 15.9, PO price lower."
+  },
+  "inv-15": {
+    "flags": [
+      "wrong_cost_centre"
+    ],
+    "planted": "Coded to OTL-FB; PO cost centre is OTL-MT."
+  },
+  "inv-16": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-17": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-18": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-19": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-21": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-22": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-23": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-24": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-25": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-26": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-27": {
+    "flags": [
+      "wrong_property"
+    ],
+    "planted": "Billed to RSP; PO and receipt are OTL."
+  },
+  "inv-28": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-29": {
+    "flags": [],
+    "planted": null
+  },
+  "inv-20": {
+    "flags": [
+      "cross_property_duplicate",
+      "wrong_property"
+    ],
+    "planted": "Same invoice as inv-25 (billed to RSP), also sent to OTL; the PO belongs to RSP."
+  },
+  "inv-30": {
+    "flags": [
+      "duplicate"
+    ],
+    "planted": "Re-sent copy of inv-23 (same supplier, same invoice number, same property)."
+  }
+}
