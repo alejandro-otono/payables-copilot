@@ -9,7 +9,8 @@
     "lint": "eslint",
     "seed": "tsx scripts/seed.ts",
     "prebuild": "npm run seed",
-    "predev": "npm run seed"
+    "predev": "npm run seed",
+    "test": "npm run seed && tsx --test tests/*.test.ts"
   },
   "dependencies": {
     "next": "15.5.29",
