@@ -11,8 +11,7 @@ _Work in progress. Pitch, screenshot and live link land with the last slice._
 ```bash
 npm install
 cp .env.example .env.local   # add your ANTHROPIC_API_KEY
-npm run seed                 # regenerates data/ and public/invoices/ (already committed)
-npm run dev
+npm run dev                  # generates data/ and public/invoices/ first, then starts Next.js
 ```
 
 See [DECISIONS.md](./DECISIONS.md) for the architecture and model decisions.
