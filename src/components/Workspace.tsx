@@ -3,16 +3,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDecisions } from "@/lib/decisions";
 import type { Decision, ExtractedInvoice, Property, PropertyId, SeedInvoice } from "@/lib/types";
+import { FLAG_LABEL, type MatchResult } from "@/lib/match";
 
 type Inv = SeedInvoice & { groundTruth: ExtractedInvoice };
-type Filter = "open" | "decided" | "all";
+type Filter = "open" | "flagged" | "decided" | "all";
 
 const eur = (n: number) => n.toLocaleString("en-GB", { style: "currency", currency: "EUR" });
 const shortDate = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" });
 
-function StatusChip({ d }: { d?: Decision }) {
+function StatusChip({ d, issues = 0 }: { d?: Decision; issues?: number }) {
   const base = "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap";
-  if (!d) return <span className={`${base} bg-stone-100 text-stone-700 ring-1 ring-inset ring-stone-300`}>To review</span>;
+  if (!d && issues > 0) return <span className={`${base} bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-700/40`}>⚠ {issues} {issues === 1 ? "issue" : "issues"}</span>;
+  if (!d) return <span className={`${base} bg-stone-100 text-stone-700 ring-1 ring-inset ring-stone-300`}>Ready</span>;
   if (d.action === "approved") return <span className={`${base} bg-green-50 text-green-900 ring-1 ring-inset ring-green-700/30`}>✓ Approved</span>;
   if (d.action === "rejected") return <span className={`${base} bg-red-50 text-red-900 ring-1 ring-inset ring-red-700/30`}>✕ Rejected</span>;
   return <span className={`${base} bg-blue-50 text-blue-900 ring-1 ring-inset ring-blue-700/30`}>→ Reassigned to {d.reassignTo?.propertyId}</span>;
@@ -22,7 +24,7 @@ function Kbd({ children }: { children: React.ReactNode }) {
   return <kbd className="ml-1.5 rounded border border-current/30 px-1 font-mono text-[11px] leading-4 opacity-80">{children}</kbd>;
 }
 
-export default function Workspace({ invoices, properties }: { invoices: Inv[]; properties: Property[] }) {
+export default function Workspace({ invoices, properties, matches }: { invoices: Inv[]; properties: Property[]; matches: Record<string, MatchResult> }) {
   const { decisions, decide, undo, reset } = useDecisions();
   const [filter, setFilter] = useState<Filter>("open");
   const [hotel, setHotel] = useState<PropertyId | "all">("all");
@@ -49,14 +51,16 @@ export default function Workspace({ invoices, properties }: { invoices: Inv[]; p
       invoices.filter((i) => {
         if (hotel !== "all" && i.inboxPropertyId !== hotel) return false;
         if (filter === "open") return !decisions[i.id] || i.id === selectedId; // keep the current one visible after deciding
+        if (filter === "flagged") return (!decisions[i.id] && matches[i.id].flags.length > 0) || i.id === selectedId;
         if (filter === "decided") return !!decisions[i.id];
         return true;
       }),
-    [invoices, hotel, filter, decisions, selectedId],
+    [invoices, hotel, filter, decisions, selectedId, matches],
   );
 
   const selected = invoices.find((i) => i.id === selectedId)!;
   const openCount = invoices.filter((i) => !decisions[i.id]).length;
+  const flaggedCount = invoices.filter((i) => !decisions[i.id] && matches[i.id].flags.length > 0).length;
 
   const move = useCallback(
     (dir: 1 | -1) => {
@@ -103,6 +107,7 @@ export default function Workspace({ invoices, properties }: { invoices: Inv[]; p
 
   const g = selected.groundTruth;
   const d = decisions[selectedId];
+  const m = matches[selectedId];
   const propName = (id: PropertyId) => properties.find((p) => p.id === id)!.name;
 
   return (
@@ -112,14 +117,14 @@ export default function Workspace({ invoices, properties }: { invoices: Inv[]; p
         <div className="border-b border-stone-200 p-3">
           <div className="flex items-baseline justify-between">
             <h1 id="inbox-h" className="text-base font-semibold">Inbox</h1>
-            <span className="text-xs text-stone-600">{openCount} of {invoices.length} to review</span>
+            <span className="text-xs text-stone-600">{openCount} to review · {flaggedCount} flagged</span>
           </div>
           <div className="mt-2 flex gap-2">
             <div role="group" aria-label="Status filter" className="flex rounded border border-stone-300 text-xs">
-              {(["open", "decided", "all"] as Filter[]).map((f) => (
+              {(["open", "flagged", "decided", "all"] as Filter[]).map((f) => (
                 <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}
                   className={`px-2 py-1 first:rounded-l last:rounded-r ${filter === f ? "bg-stone-800 text-white" : "text-stone-700 hover:bg-stone-100"}`}>
-                  {f === "open" ? "To review" : f === "decided" ? "Decided" : "All"}
+                  {{ open: "To review", flagged: "Flagged", decided: "Decided", all: "All" }[f]}
                 </button>
               ))}
             </div>
@@ -140,7 +145,7 @@ export default function Workspace({ invoices, properties }: { invoices: Inv[]; p
                 <span className="truncate font-medium">{i.groundTruth.supplierName}</span>
                 <span className="text-right">{eur(i.groundTruth.total)}</span>
                 <span className="truncate text-xs text-stone-600">{i.inboxPropertyId} · {i.groundTruth.invoiceNumber} · {shortDate(i.receivedAt)}</span>
-                <span className="text-right"><StatusChip d={decisions[i.id]} /></span>
+                <span className="text-right"><StatusChip d={decisions[i.id]} issues={matches[i.id].flags.length} /></span>
               </button>
             </li>
           ))}
@@ -162,7 +167,7 @@ export default function Workspace({ invoices, properties }: { invoices: Inv[]; p
           </div>
           <div className="text-right">
             <p className="text-lg font-semibold">{eur(g.total)}</p>
-            <StatusChip d={d} />
+            <StatusChip d={d} issues={m.flags.length} />
           </div>
         </header>
 
@@ -187,10 +192,12 @@ export default function Workspace({ invoices, properties }: { invoices: Inv[]; p
           )}
         </div>
 
-        <div className="grid gap-4 p-4 xl:grid-cols-2">
+        <MatchPanel m={m} />
+
+        <div className="grid gap-4 p-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div>
             <h3 className="mb-2 text-sm font-semibold">Extracted fields</h3>
-            <p className="mb-2 text-xs text-stone-600">Showing the answer key until AI extraction ships.</p>
+            <p className="mb-2 text-xs text-stone-600">Showing the answer key until AI extraction ships. Highlighted cells (≠) differ from the PO or goods receipt.</p>
             <dl className="grid grid-cols-[9rem_1fr] gap-x-3 gap-y-1.5 text-sm">
               {([
                 ["Supplier", g.supplierName],
@@ -213,25 +220,34 @@ export default function Workspace({ invoices, properties }: { invoices: Inv[]; p
                 <thead className="border-b border-stone-200 text-left text-xs text-stone-600">
                   <tr>
                     <th scope="col" className="py-1 pr-2 font-medium">Item</th>
-                    <th scope="col" className="py-1 pr-2 text-right font-medium">Qty</th>
+                    <th scope="col" className="py-1 pr-2 text-right font-medium">Billed</th>
+                    <th scope="col" className="py-1 pr-2 text-right font-medium">Received</th>
                     <th scope="col" className="py-1 pr-2 text-right font-medium">Price</th>
+                    <th scope="col" className="py-1 pr-2 text-right font-medium">PO price</th>
                     <th scope="col" className="py-1 text-right font-medium">Amount</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {g.lines.map((l, n) => (
+                  {g.lines.map((l, n) => {
+                    const c = m.lines[n];
+                    const bad = "bg-amber-50 font-semibold text-amber-950";
+                    const num = (x: number | null, d = 0) => (x === null ? "—" : x.toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: 3 }));
+                    return (
                     <tr key={n} className="border-b border-stone-100">
                       <td className="py-1 pr-2">{l.description} <span className="text-xs text-stone-500">{l.sku}</span></td>
-                      <td className="py-1 pr-2 text-right whitespace-nowrap">{l.quantity.toLocaleString("en-GB")} {l.unit}</td>
-                      <td className="py-1 pr-2 text-right">{l.unitPrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 3 })}</td>
+                      <td className={`py-1 pr-2 text-right whitespace-nowrap ${c.qtyOk ? "" : bad}`}>{!c.qtyOk && <span aria-hidden="true">≠ </span>}{num(l.quantity)} {l.unit}</td>
+                      <td className="py-1 pr-2 text-right whitespace-nowrap text-stone-600">{num(c.receivedQty)}</td>
+                      <td className={`py-1 pr-2 text-right ${c.priceOk ? "" : bad}`}>{!c.priceOk && <span aria-hidden="true">≠ </span>}{num(l.unitPrice, 2)}</td>
+                      <td className="py-1 pr-2 text-right text-stone-600">{num(c.poPrice, 2)}</td>
                       <td className="py-1 text-right">{eur(l.lineTotal)}</td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
                 <tfoot className="text-right">
-                  <tr><td colSpan={3} className="pt-2 pr-2 text-stone-600">Subtotal</td><td className="pt-2">{eur(g.subtotal)}</td></tr>
-                  <tr><td colSpan={3} className="pr-2 text-stone-600">VAT {g.vatRate}%</td><td>{eur(g.vatAmount)}</td></tr>
-                  <tr className="font-semibold"><td colSpan={3} className="pr-2">Total</td><td>{eur(g.total)}</td></tr>
+                  <tr><td colSpan={5} className="pt-2 pr-2 text-stone-600">Subtotal</td><td className="pt-2">{eur(g.subtotal)}</td></tr>
+                  <tr><td colSpan={5} className="pr-2 text-stone-600">VAT {g.vatRate}%</td><td>{eur(g.vatAmount)}</td></tr>
+                  <tr className="font-semibold"><td colSpan={5} className="pr-2">Total</td><td>{eur(g.total)}</td></tr>
                 </tfoot>
               </table>
             </div>
@@ -289,5 +305,30 @@ function ReassignDialog({ ref, properties, current, onConfirm }: {
         </div>
       </form>
     </dialog>
+  );
+}
+
+function MatchPanel({ m }: { m: MatchResult }) {
+  const checks = [
+    m.supplier ? `Supplier matched to ${m.supplier.name} by ${m.supplier.method === "tax-id" ? "tax ID" : `name (${Math.round(m.supplier.score * 100)}% similar)`}` : "Supplier not found in master data",
+    m.po ? `${m.po.id} found` : "No purchase order",
+    m.receipt ? `Goods receipt ${m.receipt.id} found` : m.po ? "No goods receipt yet" : null,
+  ].filter(Boolean);
+  return (
+    <div className="border-b border-stone-200 px-4 py-3">
+      {m.flags.length > 0 ? (
+        <div role="region" aria-labelledby="flags-h" className="rounded border border-amber-700/40 bg-amber-50 p-3">
+          <h3 id="flags-h" className="text-sm font-semibold text-amber-950">⚠ {m.flags.length === 1 ? "1 thing to check" : `${m.flags.length} things to check`}</h3>
+          <ul className="mt-1.5 space-y-1 text-sm text-stone-900">
+            {m.flags.map((f, n) => (
+              <li key={n}><span className="font-medium">{FLAG_LABEL[f.type]}:</span> {f.reason}</li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="text-sm text-green-900"><span aria-hidden="true">✓ </span>3-way match passed: prices match the PO and quantities match the goods receipt.</p>
+      )}
+      <p className="mt-2 text-xs text-stone-600">{checks.join(" · ")}</p>
+    </div>
   );
 }
