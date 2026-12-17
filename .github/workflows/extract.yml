@@ -1,0 +1,28 @@
+name: Read invoices with Claude
+# Manual only: every run is about 60 paid API calls.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: extract
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run extract
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - run: cat extractions/eval.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit the readings
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add extractions
+          git commit -m "data: invoice readings and eval results"
+          git push

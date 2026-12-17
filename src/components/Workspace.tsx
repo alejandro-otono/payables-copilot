@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDecisions } from "@/lib/decisions";
-import type { Decision, ExtractedInvoice, Property, PropertyId, SeedInvoice } from "@/lib/types";
+import type { Decision, Extraction, Property, PropertyId, ScoredField, SeedInvoice } from "@/lib/types";
 import { FLAG_LABEL, type MatchResult } from "@/lib/match";
 
-type Inv = SeedInvoice & { groundTruth: ExtractedInvoice };
+type Inv = SeedInvoice & { extraction: Extraction };
 type Filter = "open" | "flagged" | "decided" | "all";
 
 const eur = (n: number) => n.toLocaleString("en-GB", { style: "currency", currency: "EUR" });
@@ -20,11 +20,36 @@ function StatusChip({ d, issues = 0 }: { d?: Decision; issues?: number }) {
   return <span className={`${base} bg-blue-50 text-blue-900 ring-1 ring-inset ring-blue-700/30`}>→ Reassigned to {d.reassignTo?.propertyId}</span>;
 }
 
+/** Fields to check. A failed reading counts as one, so it never shows up as ready. */
+const needsReview = (x: Extraction) => (x.error ? 1 : 0) + Object.values(x.fields).filter((f) => f.reviewReasons.length > 0).length;
+
+/** What the reading is based on. Never lets answer-key data pass as AI output. */
+function SourceNote({ x, fieldAccuracy }: { x: Extraction; fieldAccuracy: number | null }) {
+  if (x.source === "answer-key") {
+    return <p className="mb-2 text-xs text-stone-600">{x.error ? "Claude couldn't read this invoice, so this is" : "Not read by AI yet:"} the demo&apos;s answer key.</p>;
+  }
+  const n = needsReview(x);
+  return (
+    <p className="mb-2 text-xs text-stone-600">
+      Read from the PDF by {x.model}{x.costUsd !== undefined && <> for ${x.costUsd.toFixed(4)}</>}.{" "}
+      {n === 0 ? "No fields need a second look." : `${n} ${n === 1 ? "field needs" : "fields need"} a second look.`}
+      {fieldAccuracy !== null && <> Across all demo invoices, {(fieldAccuracy * 100).toFixed(1)}% of fields match the answer key.</>}
+    </p>
+  );
+}
+
+function ReviewNote({ reasons }: { reasons: string[] }) {
+  if (!reasons.length) return null;
+  return <span className="mt-0.5 block text-xs text-amber-900"><span className="font-medium">Check against the PDF:</span> {reasons.join(" ")}</span>;
+}
+
 function Kbd({ children }: { children: React.ReactNode }) {
   return <kbd className="ml-1.5 rounded border border-current/30 px-1 font-mono text-[11px] leading-4 opacity-80">{children}</kbd>;
 }
 
-export default function Workspace({ invoices, properties, matches }: { invoices: Inv[]; properties: Property[]; matches: Record<string, MatchResult> }) {
+export default function Workspace({ invoices, properties, matches, fieldAccuracy }: { invoices: Inv[]; properties: Property[]; matches: Record<string, MatchResult>; fieldAccuracy: number | null }) {
+  /** Match flags plus fields Claude may have misread. Either way a person has to look. */
+  const issuesOf = useCallback((i: Inv) => matches[i.id].flags.length + needsReview(i.extraction), [matches]);
   const { decisions, decide, undo, reset } = useDecisions();
   const [filter, setFilter] = useState<Filter>("open");
   const [hotel, setHotel] = useState<PropertyId | "all">("all");
@@ -51,16 +76,16 @@ export default function Workspace({ invoices, properties, matches }: { invoices:
       invoices.filter((i) => {
         if (hotel !== "all" && i.inboxPropertyId !== hotel) return false;
         if (filter === "open") return !decisions[i.id] || i.id === selectedId; // keep the current one visible after deciding
-        if (filter === "flagged") return (!decisions[i.id] && matches[i.id].flags.length > 0) || i.id === selectedId;
+        if (filter === "flagged") return (!decisions[i.id] && issuesOf(i) > 0) || i.id === selectedId;
         if (filter === "decided") return !!decisions[i.id];
         return true;
       }),
-    [invoices, hotel, filter, decisions, selectedId, matches],
+    [invoices, hotel, filter, decisions, selectedId, issuesOf],
   );
 
   const selected = invoices.find((i) => i.id === selectedId)!;
   const openCount = invoices.filter((i) => !decisions[i.id]).length;
-  const flaggedCount = invoices.filter((i) => !decisions[i.id] && matches[i.id].flags.length > 0).length;
+  const flaggedCount = invoices.filter((i) => !decisions[i.id] && issuesOf(i) > 0).length;
 
   const move = useCallback(
     (dir: 1 | -1) => {
@@ -105,7 +130,8 @@ export default function Workspace({ invoices, properties, matches }: { invoices:
     listRef.current?.querySelector(`[data-id="${selectedId}"]`)?.scrollIntoView({ block: "nearest" });
   }, [selectedId]);
 
-  const g = selected.groundTruth;
+  const x = selected.extraction;
+  const g = x.data;
   const d = decisions[selectedId];
   const m = matches[selectedId];
   const propName = (id: PropertyId) => properties.find((p) => p.id === id)!.name;
@@ -142,10 +168,10 @@ export default function Workspace({ invoices, properties, matches }: { invoices:
             <li key={i.id} data-id={i.id}>
               <button type="button" onClick={() => setSelectedId(i.id)} aria-current={i.id === selectedId ? "true" : undefined}
                 className={`grid w-full grid-cols-[1fr_auto] gap-x-2 gap-y-0.5 px-3 py-2 text-left text-sm ${i.id === selectedId ? "bg-blue-50 shadow-[inset_3px_0_0_#1d4ed8]" : "hover:bg-stone-50"}`}>
-                <span className="truncate font-medium">{i.groundTruth.supplierName}</span>
-                <span className="text-right">{eur(i.groundTruth.total)}</span>
-                <span className="truncate text-xs text-stone-600">{i.inboxPropertyId} · {i.groundTruth.invoiceNumber} · {shortDate(i.receivedAt)}</span>
-                <span className="text-right"><StatusChip d={decisions[i.id]} issues={matches[i.id].flags.length} /></span>
+                <span className="truncate font-medium">{i.extraction.data.supplierName}</span>
+                <span className="text-right">{eur(i.extraction.data.total)}</span>
+                <span className="truncate text-xs text-stone-600">{i.inboxPropertyId} · {i.extraction.data.invoiceNumber} · {shortDate(i.receivedAt)}</span>
+                <span className="text-right"><StatusChip d={decisions[i.id]} issues={issuesOf(i)} /></span>
               </button>
             </li>
           ))}
@@ -167,7 +193,7 @@ export default function Workspace({ invoices, properties, matches }: { invoices:
           </div>
           <div className="text-right">
             <p className="text-lg font-semibold">{eur(g.total)}</p>
-            <StatusChip d={d} issues={m.flags.length} />
+            <StatusChip d={d} issues={issuesOf(selected)} />
           </div>
         </header>
 
@@ -192,25 +218,25 @@ export default function Workspace({ invoices, properties, matches }: { invoices:
           )}
         </div>
 
-        <MatchPanel m={m} />
+        <MatchPanel m={m} toCheck={needsReview(x)} />
 
         <div className="grid gap-4 p-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div>
             <h3 className="mb-2 text-sm font-semibold">Extracted fields</h3>
-            <p className="mb-2 text-xs text-stone-600">Showing the answer key until AI extraction ships. Highlighted cells (≠) differ from the PO or goods receipt.</p>
+            <SourceNote x={x} fieldAccuracy={fieldAccuracy} />
             <dl className="grid grid-cols-[9rem_1fr] gap-x-3 gap-y-1.5 text-sm">
               {([
-                ["Supplier", g.supplierName],
-                ["Tax ID", g.supplierTaxId ?? "—"],
-                ["Invoice no.", g.invoiceNumber],
-                ["Date", g.invoiceDate],
-                ["Bill to", g.billToProperty],
-                ["PO", g.poNumber ?? "none on invoice"],
-                ["Cost centre", g.costCentre ?? "not stated"],
-              ] as const).map(([k, v]) => (
+                ["Supplier", g.supplierName, "supplierName"],
+                ["Tax ID", g.supplierTaxId ?? "—", null],
+                ["Invoice no.", g.invoiceNumber, "invoiceNumber"],
+                ["Date", g.invoiceDate, "invoiceDate"],
+                ["Bill to", g.billToProperty, "billToProperty"],
+                ["PO", g.poNumber ?? "none on invoice", "poNumber"],
+                ["Cost centre", g.costCentre ?? "not stated", "costCentre"],
+              ] as [string, string, ScoredField | null][]).map(([k, v, f]) => (
                 <div key={k} className="contents">
                   <dt className="text-stone-600">{k}</dt>
-                  <dd className="break-words">{v}</dd>
+                  <dd className="break-words">{v}{f && <ReviewNote reasons={x.fields[f].reviewReasons} />}</dd>
                 </div>
               ))}
             </dl>
@@ -251,6 +277,8 @@ export default function Workspace({ invoices, properties, matches }: { invoices:
                 </tfoot>
               </table>
             </div>
+            <ReviewNote reasons={[...x.fields.lines.reviewReasons, ...x.fields.vatAmount.reviewReasons, ...x.fields.total.reviewReasons]} />
+            <p className="mt-2 text-xs text-stone-600">Cells marked ≠ differ from the PO or goods receipt.</p>
           </div>
           <div className="min-h-[32rem]">
             <h3 className="mb-2 flex justify-between text-sm font-semibold">
@@ -308,7 +336,7 @@ function ReassignDialog({ ref, properties, current, onConfirm }: {
   );
 }
 
-function MatchPanel({ m }: { m: MatchResult }) {
+function MatchPanel({ m, toCheck }: { m: MatchResult; toCheck: number }) {
   const checks = [
     m.supplier ? `Supplier matched to ${m.supplier.name} by ${m.supplier.method === "tax-id" ? "tax ID" : `name (${Math.round(m.supplier.score * 100)}% similar)`}` : "Supplier not found in master data",
     m.po ? `${m.po.id} found` : "No purchase order",
@@ -325,6 +353,8 @@ function MatchPanel({ m }: { m: MatchResult }) {
             ))}
           </ul>
         </div>
+      ) : toCheck > 0 ? (
+        <p className="text-sm text-amber-950"><span aria-hidden="true">⚠ </span>No mismatches found, but {toCheck === 1 ? "1 field" : `${toCheck} fields`} below may be misread. Check {toCheck === 1 ? "it" : "them"} before you approve.</p>
       ) : (
         <p className="text-sm text-green-900"><span aria-hidden="true">✓ </span>3-way match passed: prices match the PO and quantities match the goods receipt.</p>
       )}
