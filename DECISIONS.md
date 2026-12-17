@@ -77,10 +77,10 @@ A field is marked "Check against the PDF" when:
 
 ## 10. Which model
 
-- **Candidates:** Claude Haiku 5.5 and Claude Sonnet 5.5. Both read all 30 invoices in `npm run extract`.
+- **Candidates:** Claude Haiku 5.5 and Claude Sonnet 5.5. `npm run extract` has both read all 30 invoices. Not run yet.
 - **Rule, set before seeing results:** fewest flag errors (missed or false), then field accuracy, then price. A cheaper model only wins if it's as good.
-- **Results:** `extractions/eval.md`, written by the script. It lists every mistake.
-- **Limits of this eval:** 30 clean, machine-generated PDFs. No scans, photos or handwriting. It shows the pipeline works, not how it would do on a real hotel's mail.
+- **Results:** none yet. The script will write them to `extractions/eval.md`, with every mistake listed.
+- **Limits of this eval:** 30 clean, machine-generated PDFs. No scans, photos or handwriting. It can show that the pipeline works, not how it would do on a real hotel's mail.
 
 ## 11. Readings are saved, not live
 
