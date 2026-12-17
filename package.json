@@ -8,11 +8,13 @@
     "start": "next start",
     "lint": "eslint",
     "seed": "tsx scripts/seed.ts",
+    "extract": "npm run seed && tsx scripts/extract.ts",
     "prebuild": "npm run seed",
     "predev": "npm run seed",
     "test": "npm run seed && tsx --test tests/*.test.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.22.0",
     "next": "15.5.29",
     "pdfkit": "0.21.0",
     "react": "19.1.0",

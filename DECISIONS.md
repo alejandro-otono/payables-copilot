@@ -37,8 +37,8 @@ Each entry: options considered → choice → why. Eval results are added in the
 
 | Step | Who does it | Why |
 |---|---|---|
-| Read the PDF into fields | **Model** (next slice) | Layouts and languages vary; this needs reading, not rules. |
-| Supplier → master data | **Code**: tax ID first, then name tokens | A tax ID is exact. Names use token overlap that folds accents, drops legal suffixes (S.L., Lda.) and treats abbreviations as matches ("Distrib." = "Distribución"). Below 80% the supplier is "not found"; that's where a model fallback is allowed. |
+| Read the PDF into fields | **Model** (see 8) | Layouts and languages vary; this needs reading, not rules. |
+| Supplier → master data | **Code**: tax ID first, then name tokens | A tax ID is exact. Names use token overlap that folds accents, drops legal suffixes (S.L., Lda.) and treats abbreviations as matches ("Distrib." = "Distribución"). Below 80% the supplier is "not found"; a person decides. |
 | PO, goods receipt, price, quantity | **Code** | Arithmetic and lookups. A model adds cost and risk, never accuracy. |
 | Hotel and cost centre check | **Code** | Compare the invoice's hotel and cost centre with the PO's. |
 | Duplicates | **Code** | See 7. |
@@ -59,4 +59,32 @@ Each entry: options considered → choice → why. Eval results are added in the
 - **The later invoice carries the flag;** the earlier one is treated as the original. Invoices are processed in the order they were received.
 - **Why not fuzzy only:** an exact invoice-number match is the strongest evidence there is, and it costs nothing. The near-match rule is deliberately strict (all four conditions) because a false duplicate blocks a legitimate payment.
 
-_To be completed as slices land: model choice and confidence threshold._
+## 8. Extraction: Claude reads the PDF into a fixed schema
+
+- **Options:** OCR plus rules per supplier layout · Claude reading the PDF directly.
+- **Choice:** Claude gets the PDF and must return the Zod schema in `src/lib/types.ts` (structured outputs). The prompt tells it to copy values as printed and never fix the arithmetic, because the later checks need the original figures.
+- **Why:** three layouts and two languages already make per-supplier rules fragile, and a new supplier should need no new code.
+- **If a reading fails** (cut-off, bad JSON, schema error), the app says so and counts it as an issue. It never silently shows something else.
+
+## 9. What a person has to check
+
+A field is marked "Check against the PDF" when:
+1. the arithmetic doesn't add up (quantity × price, sum of lines, VAT, total), or the date isn't valid, or
+2. the model's own confidence for it is below 0.85.
+
+- **Why both:** a model can be confidently wrong. Arithmetic doesn't depend on the model judging itself, but it can't catch a misread PO number; confidence might.
+- **0.85 is a starting value, not a measured one.** The eval counts wrong fields that were marked and correct fields that were marked needlessly; adjust it from those numbers.
+
+## 10. Which model
+
+- **Candidates:** Claude Haiku 5.5 and Claude Sonnet 5.5. Both read all 30 invoices in `npm run extract`.
+- **Rule, set before seeing results:** fewest flag errors (missed or false), then field accuracy, then price. A cheaper model only wins if it's as good.
+- **Results:** `extractions/eval.md`, written by the script. It lists every mistake.
+- **Limits of this eval:** 30 clean, machine-generated PDFs. No scans, photos or handwriting. It shows the pipeline works, not how it would do on a real hotel's mail.
+
+## 11. Readings are saved, not live
+
+- **Options:** call Claude on every visit · run once and commit the readings.
+- **Choice:** run once through a manual GitHub Action and commit the result.
+- **Why:** the demo is public with no login. Saved readings make it fast, free to visit and impossible to abuse. Each reading stores a hash of the record its PDF was generated from, so if the seed data changes, old readings are ignored.
+- **Not built yet:** uploading your own invoice. That needs a shared rate limit first.

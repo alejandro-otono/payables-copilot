@@ -94,7 +94,7 @@ export const SCORED_FIELDS = [
 export type ScoredField = (typeof SCORED_FIELDS)[number];
 
 export interface FieldResult {
-  confidence: number; // 0–1, model-reported
+  confidence: number; // 0–1, model-reported. A hint, not a probability.
   /** Why this field needs a human look: failed schema, failed arithmetic, or low confidence. */
   reviewReasons: string[];
 }
@@ -102,7 +102,10 @@ export interface FieldResult {
 export interface Extraction {
   data: ExtractedInvoice;
   fields: Record<ScoredField, FieldResult>;
-  source: "ground-truth" | "cache" | "live";
+  /** "model": read from the PDF by Claude. "answer-key": no usable reading, so the demo shows the generator's data and says so. */
+  source: "model" | "answer-key";
+  /** Set when a reading was attempted and failed. */
+  error?: string;
   model?: string;
   costUsd?: number;
   latencyMs?: number;
